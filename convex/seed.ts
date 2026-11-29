@@ -1,10 +1,15 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "./_generated/server";
-// QA helper functions added below seed - can be removed after QA
+import { internalMutation } from "./_generated/server";
 
+// Development only: deletes every table and loads demo data. Refuses to run
+// on a deployment that already has data unless you pass {"wipe": true}.
 export const seed = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { wipe: v.optional(v.boolean()) },
+  handler: async (ctx, args) => {
+    const existingOrg = await ctx.db.query("organizations").first();
+    if (existingOrg && args.wipe !== true) {
+      throw new Error("This deployment already has data. Seeding deletes everything; pass {\"wipe\": true} only on a dev deployment.");
+    }
     // ── Clear all tables ──────────────────────────────────────────────
     const tables = [
       "auditLogs",
@@ -895,32 +900,3 @@ export const seed = internalMutation({
     console.log("Seed complete: 1 org, 3 locations, 5 users, 5 food categories, 3 donors, 5 clients, 3 batches, 10 inventory items, 2 distributions, 3 distribution records, 5 line items, 3 alerts, 3 notifications, 3 audit logs.");
   },
 });
-
-export const updateClerkIds = internalMutation({
-  args: {
-    mappings: v.array(v.object({
-      oldClerkId: v.string(),
-      newClerkId: v.string(),
-    })),
-  },
-  handler: async (ctx, args) => {
-    for (const mapping of args.mappings) {
-      const user = await ctx.db
-        .query("users")
-        .withIndex("by_clerkId", (q) => q.eq("clerkId", mapping.oldClerkId))
-        .unique();
-      if (user) {
-        await ctx.db.patch(user._id, { clerkId: mapping.newClerkId });
-        console.log(`Updated ${user.name} clerkId to ${mapping.newClerkId}`);
-      }
-    }
-  },
-});
-
-export const listAllUsers = internalQuery({
-  args: {},
-  handler: async (ctx) => {
-    return await ctx.db.query("users").collect();
-  },
-});
-

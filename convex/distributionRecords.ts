@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, assertRole } from "./lib/auth";
+import { getCurrentUser, assertRole, assertSameOrg, getOrgDistribution, getOrgDistributionRecord } from "./lib/auth";
 
 export const listByDistribution = query({
   args: {
@@ -10,6 +10,7 @@ export const listByDistribution = query({
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead", "Volunteer"]);
+    await getOrgDistribution(ctx, currentUser, args.distributionId);
 
     const records = await ctx.db
       .query("distributionRecords")
@@ -36,9 +37,9 @@ export const listByDistribution = query({
 export const getById = query({
   args: { id: v.id("distributionRecords") },
   handler: async (ctx, args) => {
-    await getCurrentUser(ctx);
-    const record = await ctx.db.get(args.id);
-    if (!record) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const currentUser = await getCurrentUser(ctx);
+    assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead", "Volunteer"]);
+    const { record } = await getOrgDistributionRecord(ctx, currentUser, args.id);
     return record;
   },
 });
@@ -52,13 +53,12 @@ export const checkIn = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead", "Volunteer"]);
 
-    const distribution = await ctx.db.get(args.distributionId);
-    if (!distribution || distribution.status !== "Active") {
+    const distribution = await getOrgDistribution(ctx, currentUser, args.distributionId);
+    if (distribution.status !== "Active") {
       throw new Error("DISTRIBUTION_NOT_ACTIVE: This distribution event is not currently active. Records can only be created or modified during active distributions.");
     }
 
-    const client = await ctx.db.get(args.clientId);
-    if (!client) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const client = assertSameOrg(currentUser, await ctx.db.get(args.clientId));
     if (client.eligibilityStatus !== "Eligible") {
       throw new Error("CLIENT_INELIGIBLE: This client is not currently eligible for distribution services. Their eligibility status must be 'Eligible' to check in.");
     }
@@ -110,12 +110,10 @@ export const updateStatus = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead", "Volunteer"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const { record: existing, distribution } = await getOrgDistributionRecord(ctx, currentUser, args.id);
 
     if (currentUser.role === "Volunteer") {
-      const distribution = await ctx.db.get(existing.distributionId);
-      if (!distribution || distribution.status !== "Active") {
+      if (distribution.status !== "Active") {
         throw new Error("DISTRIBUTION_NOT_ACTIVE: This distribution event is not currently active. Records can only be created or modified during active distributions.");
       }
     }
@@ -152,15 +150,13 @@ export const fulfill = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead", "Volunteer"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const { record: existing, distribution } = await getOrgDistributionRecord(ctx, currentUser, args.id);
 
     if (existing.status !== "InProgress") {
       throw new Error("INVALID_STATUS_TRANSITION: The requested status transition is not allowed from the current state.");
     }
 
-    const distribution = await ctx.db.get(existing.distributionId);
-    if (!distribution || distribution.status !== "Active") {
+    if (distribution.status !== "Active") {
       throw new Error("DISTRIBUTION_NOT_ACTIVE: This distribution event is not currently active. Records can only be created or modified during active distributions.");
     }
 

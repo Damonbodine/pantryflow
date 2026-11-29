@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, assertRole, assertLocationAccess } from "./lib/auth";
+import { getCurrentUser, assertRole, assertLocationAccess, assertSameOrg } from "./lib/auth";
 
 export const list = query({
   args: {
@@ -9,12 +9,13 @@ export const list = query({
   },
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
+    if (args.locationId !== undefined) assertSameOrg(currentUser, await ctx.db.get(args.locationId));
 
     let distQuery;
     if (args.locationId !== undefined) {
       distQuery = ctx.db.query("distributions").withIndex("by_locationId", (q) => q.eq("locationId", args.locationId!));
     } else if (args.status !== undefined) {
-      distQuery = ctx.db.query("distributions").withIndex("by_status", (q) => q.eq("status", args.status!));
+      distQuery = ctx.db.query("distributions").withIndex("by_status", (q) => q.eq("status", args.status!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId));
     } else {
       distQuery = ctx.db.query("distributions").withIndex("by_organizationId", (q) => q.eq("organizationId", currentUser.organizationId));
     }
@@ -32,6 +33,7 @@ export const listUpcoming = query({
   args: { locationId: v.optional(v.id("locations")) },
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
+    if (args.locationId !== undefined) assertSameOrg(currentUser, await ctx.db.get(args.locationId));
 
     const now = Date.now();
     let distributions;
@@ -56,9 +58,8 @@ export const listUpcoming = query({
 export const getById = query({
   args: { id: v.id("distributions") },
   handler: async (ctx, args) => {
-    await getCurrentUser(ctx);
-    const distribution = await ctx.db.get(args.id);
-    if (!distribution) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const currentUser = await getCurrentUser(ctx);
+    const distribution = assertSameOrg(currentUser, await ctx.db.get(args.id));
     return distribution;
   },
 });
@@ -79,13 +80,16 @@ export const create = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager"]);
 
-    const location = await ctx.db.get(args.locationId);
-    if (!location || !location.isActive) {
+    const location = assertSameOrg(currentUser, await ctx.db.get(args.locationId));
+    if (!location.isActive) {
       throw new Error("INACTIVE_LOCATION: This location is currently inactive and cannot receive donations or host distributions.");
     }
 
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, args.locationId);
+    }
+    for (const staffId of [args.leadId, ...args.assignedStaffIds]) {
+      assertSameOrg(currentUser, await ctx.db.get(staffId));
     }
 
     const now = Date.now();
@@ -136,14 +140,16 @@ export const update = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     if (currentUser.role === "VolunteerLead" && existing.leadId !== currentUser._id) {
       throw new Error("UNAUTHORIZED_ROLE: You do not have permission to perform this action.");
     }
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, existing.locationId);
+    }
+    for (const staffId of [...(args.leadId ? [args.leadId] : []), ...(args.assignedStaffIds ?? [])]) {
+      assertSameOrg(currentUser, await ctx.db.get(staffId));
     }
 
     const { id, ...fields } = args;
@@ -179,8 +185,7 @@ export const updateStatus = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, existing.locationId);
@@ -229,8 +234,7 @@ export const complete = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     if (existing.status !== "Active") {
       throw new Error("INVALID_STATUS_TRANSITION: The requested status transition is not allowed from the current state.");

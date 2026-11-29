@@ -25,8 +25,11 @@ import {
   AlertTriangle,
   BarChart3,
   Leaf,
+  UserCog,
 } from "lucide-react";
 import { withPreservedDemoQuery } from "@/lib/demo";
+import { useAuthedQuery } from "@/hooks/use-authed-query";
+import { api } from "../../../convex/_generated/api";
 
 const mainNav = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -48,6 +51,8 @@ const analyticsNav = [
 export function AppSidebar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const currentUser = useAuthedQuery(api.users.getCurrentUser);
+  const isAdmin = currentUser?.role === "Admin" && currentUser.isActive;
 
   return (
     <Sidebar className="border-r border-border">
@@ -92,6 +97,22 @@ export function AppSidebar() {
             ))}
           </SidebarMenu>
         </SidebarGroup>
+        {isAdmin && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Admin</SidebarGroupLabel>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href={withPreservedDemoQuery("/users", searchParams)} className="min-h-touch" />}
+                  isActive={pathname === "/users"}
+                >
+                  <UserCog className="h-4 w-4" />
+                  <span>Users</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroup>
+        )}
       </SidebarContent>
       <SidebarFooter className="px-4 py-3">
         <div className="flex items-center gap-3">

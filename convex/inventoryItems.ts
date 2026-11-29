@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation } from "./_generated/server";
-import { getCurrentUser, assertRole, assertLocationAccess } from "./lib/auth";
+import { getCurrentUser, assertRole, assertLocationAccess, assertSameOrg } from "./lib/auth";
 
 export const list = query({
   args: {
@@ -11,16 +11,17 @@ export const list = query({
   },
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
+    if (args.locationId !== undefined) assertSameOrg(currentUser, await ctx.db.get(args.locationId));
 
     let itemsQuery;
     if (args.locationId !== undefined) {
       itemsQuery = ctx.db.query("inventoryItems").withIndex("by_locationId", (q) => q.eq("locationId", args.locationId!));
     } else if (args.category !== undefined) {
-      itemsQuery = ctx.db.query("inventoryItems").withIndex("by_category", (q) => q.eq("category", args.category!));
+      itemsQuery = ctx.db.query("inventoryItems").withIndex("by_category", (q) => q.eq("category", args.category!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId));
     } else if (args.status !== undefined) {
-      itemsQuery = ctx.db.query("inventoryItems").withIndex("by_status", (q) => q.eq("status", args.status!));
+      itemsQuery = ctx.db.query("inventoryItems").withIndex("by_status", (q) => q.eq("status", args.status!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId));
     } else if (args.storageType !== undefined) {
-      itemsQuery = ctx.db.query("inventoryItems").withIndex("by_storageType", (q) => q.eq("storageType", args.storageType!));
+      itemsQuery = ctx.db.query("inventoryItems").withIndex("by_storageType", (q) => q.eq("storageType", args.storageType!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId));
     } else {
       itemsQuery = ctx.db.query("inventoryItems").withIndex("by_organizationId", (q) => q.eq("organizationId", currentUser.organizationId));
     }
@@ -47,7 +48,8 @@ export const listByLocation = query({
     excludeExpired: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    await getCurrentUser(ctx);
+    const currentUser = await getCurrentUser(ctx);
+    assertSameOrg(currentUser, await ctx.db.get(args.locationId));
 
     const items = await ctx.db
       .query("inventoryItems")
@@ -68,7 +70,8 @@ export const listExpiring = query({
     category: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    await getCurrentUser(ctx);
+    const currentUser = await getCurrentUser(ctx);
+    if (args.locationId !== undefined) assertSameOrg(currentUser, await ctx.db.get(args.locationId));
 
     const cutoff = Date.now() + args.daysUntilExpiry * 24 * 60 * 60 * 1000;
 
@@ -82,6 +85,7 @@ export const listExpiring = query({
       items = await ctx.db
         .query("inventoryItems")
         .withIndex("by_expirationDate")
+        .filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId))
         .collect();
     }
 
@@ -104,9 +108,8 @@ export const listExpiring = query({
 export const getById = query({
   args: { id: v.id("inventoryItems") },
   handler: async (ctx, args) => {
-    await getCurrentUser(ctx);
-    const item = await ctx.db.get(args.id);
-    if (!item) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const currentUser = await getCurrentUser(ctx);
+    const item = assertSameOrg(currentUser, await ctx.db.get(args.id));
     return item;
   },
 });
@@ -130,13 +133,16 @@ export const create = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead"]);
 
-    const location = await ctx.db.get(args.locationId);
-    if (!location || !location.isActive) {
+    const location = assertSameOrg(currentUser, await ctx.db.get(args.locationId));
+    if (!location.isActive) {
       throw new Error("INACTIVE_LOCATION: This location is currently inactive and cannot receive donations or host distributions.");
     }
 
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, args.locationId);
+    }
+    if (args.donationBatchId !== undefined) {
+      assertSameOrg(currentUser, await ctx.db.get(args.donationBatchId));
     }
 
     const now = Date.now();
@@ -193,8 +199,7 @@ export const update = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead", "Volunteer"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     if (currentUser.role !== "Admin") {
       assertLocationAccess(currentUser, existing.locationId);
@@ -237,8 +242,7 @@ export const writeOff = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, existing.locationId);
@@ -277,15 +281,14 @@ export const transfer = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, existing.locationId);
     }
 
-    const destLocation = await ctx.db.get(args.destinationLocationId);
-    if (!destLocation || !destLocation.isActive) {
+    const destLocation = assertSameOrg(currentUser, await ctx.db.get(args.destinationLocationId));
+    if (!destLocation.isActive) {
       throw new Error("INACTIVE_LOCATION: This location is currently inactive and cannot receive donations or host distributions.");
     }
 

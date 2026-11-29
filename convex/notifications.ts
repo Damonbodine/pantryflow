@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation } from "./_generated/server";
-import { getCurrentUser, assertRole } from "./lib/auth";
+import { getCurrentUser, getUserRecord, assertRole, assertSameOrg } from "./lib/auth";
 
 export const listByUser = query({
   args: {
@@ -8,14 +8,8 @@ export const listByUser = query({
     limit: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return [];
-
-    const currentUser = await ctx.db
-      .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
-      .unique();
-    if (!currentUser) return [];
+    const currentUser = await getUserRecord(ctx);
+    if (!currentUser || !currentUser.isActive) return [];
 
     const notifications = await ctx.db
       .query("notifications")
@@ -33,14 +27,8 @@ export const listByUser = query({
 export const getUnreadCount = query({
   args: {},
   handler: async (ctx) => {
-    const identity = await ctx.auth.getUserIdentity();
-    if (!identity) return null;
-
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_clerkId", (q) => q.eq("clerkId", identity.subject))
-      .unique();
-    if (!user) return null;
+    const user = await getUserRecord(ctx);
+    if (!user || !user.isActive) return null;
 
     const notifications = await ctx.db
       .query("notifications")
@@ -99,6 +87,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager"]);
+    assertSameOrg(currentUser, await ctx.db.get(args.userId));
 
     const now = Date.now();
     const notificationId = await ctx.db.insert("notifications", {

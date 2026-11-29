@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, assertRole, assertLocationAccess } from "./lib/auth";
+import { getCurrentUser, assertRole, assertLocationAccess, assertSameOrg } from "./lib/auth";
 
 export const list = query({
   args: {
@@ -10,12 +10,13 @@ export const list = query({
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead"]);
+    if (args.locationId !== undefined) assertSameOrg(currentUser, await ctx.db.get(args.locationId));
 
     let batchesQuery;
     if (args.locationId !== undefined) {
       batchesQuery = ctx.db.query("donationBatches").withIndex("by_locationId", (q) => q.eq("locationId", args.locationId!));
     } else if (args.status !== undefined) {
-      batchesQuery = ctx.db.query("donationBatches").withIndex("by_status", (q) => q.eq("status", args.status!));
+      batchesQuery = ctx.db.query("donationBatches").withIndex("by_status", (q) => q.eq("status", args.status!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId));
     } else {
       batchesQuery = ctx.db.query("donationBatches").withIndex("by_organizationId", (q) => q.eq("organizationId", currentUser.organizationId));
     }
@@ -41,6 +42,7 @@ export const listByDonor = query({
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead"]);
+    assertSameOrg(currentUser, await ctx.db.get(args.donorId));
 
     return await ctx.db
       .query("donationBatches")
@@ -56,8 +58,7 @@ export const getById = query({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead"]);
 
-    const batch = await ctx.db.get(args.id);
-    if (!batch) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const batch = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     const donor = await ctx.db.get(batch.donorId);
     const location = await ctx.db.get(batch.locationId);
@@ -98,14 +99,15 @@ export const create = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead"]);
 
-    const location = await ctx.db.get(args.locationId);
-    if (!location || !location.isActive) {
+    const location = assertSameOrg(currentUser, await ctx.db.get(args.locationId));
+    if (!location.isActive) {
       throw new Error("INACTIVE_LOCATION: This location is currently inactive and cannot receive donations or host distributions.");
     }
 
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, args.locationId);
     }
+    const donor = assertSameOrg(currentUser, await ctx.db.get(args.donorId));
 
     const now = Date.now();
     const batchId = await ctx.db.insert("donationBatches", {
@@ -144,8 +146,7 @@ export const create = mutation({
       });
     }
 
-    const donor = await ctx.db.get(args.donorId);
-    if (donor) {
+    {
       await ctx.db.patch(args.donorId, {
         totalDonationsCount: donor.totalDonationsCount + 1,
         totalDonationsWeight: donor.totalDonationsWeight + args.totalWeightLbs,
@@ -183,8 +184,7 @@ export const update = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, existing.locationId);
@@ -222,8 +222,7 @@ export const updateStatus = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, existing.locationId);
