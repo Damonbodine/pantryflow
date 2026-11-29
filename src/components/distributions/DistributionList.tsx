@@ -105,7 +105,7 @@ export function DistributionList() {
                       </Button>
                       {(dist.status === "Active" || dist.status === "Scheduled") && (
                         <Button variant="ghost" size="icon" asChild>
-                          <Link href={withPreservedDemoQuery(`/distributions/${dist._id}/check-in`, searchParams)}>
+                          <Link href={dist.status === "Active" ? `/check-in/${dist._id}` : withPreservedDemoQuery(`/distributions/${dist._id}`, searchParams)}>
                             <UserCheck className="h-4 w-4" />
                           </Link>
                         </Button>
