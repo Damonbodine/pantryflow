@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { getCurrentUser, assertRole, assertSameOrg } from "./lib/auth";
+import { buildClientSearchText, generateUniqueClientCode } from "./lib/clientCodes";
 
 export const list = query({
   args: {
@@ -96,8 +97,11 @@ export const create = mutation({
     assertRole(currentUser, ["Admin", "PantryManager", "ClientServices"]);
 
     const now = Date.now();
+    const clientCode = await generateUniqueClientCode(ctx, currentUser.organizationId);
     const clientId = await ctx.db.insert("clients", {
       organizationId: currentUser.organizationId,
+      clientCode,
+      searchText: buildClientSearchText({ firstName: args.firstName, lastName: args.lastName, phone: args.phone, clientCode }),
       firstName: args.firstName,
       lastName: args.lastName,
       email: args.email,
@@ -165,6 +169,14 @@ export const update = mutation({
     for (const [key, val] of Object.entries(fields)) {
       if (val !== undefined) updates[key] = val;
     }
+    if (args.firstName !== undefined || args.lastName !== undefined || args.phone !== undefined || !existing.searchText) {
+      updates.searchText = buildClientSearchText({
+        firstName: args.firstName ?? existing.firstName,
+        lastName: args.lastName ?? existing.lastName,
+        phone: args.phone ?? existing.phone,
+        clientCode: existing.clientCode,
+      });
+    }
     updates.updatedAt = Date.now();
 
     await ctx.db.patch(id, updates);
@@ -175,7 +187,7 @@ export const update = mutation({
       action: "Update",
       entityType: "clients",
       entityId: id,
-      details: `Updated client fields: ${Object.keys(updates).filter((k) => k !== "updatedAt").join(", ")}`,
+      details: `Updated client fields: ${Object.keys(updates).filter((k) => k !== "updatedAt" && k !== "searchText").join(", ")}`,
       createdAt: Date.now(),
     });
 

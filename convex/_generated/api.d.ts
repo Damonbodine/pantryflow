@@ -10,6 +10,7 @@
 
 import type * as ai from "../ai.js";
 import type * as auditLogs from "../auditLogs.js";
+import type * as checkIn from "../checkIn.js";
 import type * as clients from "../clients.js";
 import type * as crons from "../crons.js";
 import type * as dashboard from "../dashboard.js";
@@ -22,9 +23,13 @@ import type * as foodCategories from "../foodCategories.js";
 import type * as inventoryAlerts from "../inventoryAlerts.js";
 import type * as inventoryItems from "../inventoryItems.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_checkInRules from "../lib/checkInRules.js";
+import type * as lib_clientCodes from "../lib/clientCodes.js";
+import type * as lib_validators from "../lib/validators.js";
 import type * as locations from "../locations.js";
 import type * as notifications from "../notifications.js";
 import type * as organizations from "../organizations.js";
+import type * as reports from "../reports.js";
 import type * as seed from "../seed.js";
 import type * as users from "../users.js";
 
@@ -37,6 +42,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   ai: typeof ai;
   auditLogs: typeof auditLogs;
+  checkIn: typeof checkIn;
   clients: typeof clients;
   crons: typeof crons;
   dashboard: typeof dashboard;
@@ -49,9 +55,13 @@ declare const fullApi: ApiFromModules<{
   inventoryAlerts: typeof inventoryAlerts;
   inventoryItems: typeof inventoryItems;
   "lib/auth": typeof lib_auth;
+  "lib/checkInRules": typeof lib_checkInRules;
+  "lib/clientCodes": typeof lib_clientCodes;
+  "lib/validators": typeof lib_validators;
   locations: typeof locations;
   notifications: typeof notifications;
   organizations: typeof organizations;
+  reports: typeof reports;
   seed: typeof seed;
   users: typeof users;
 }>;

@@ -40,6 +40,18 @@ export const create = mutation({
       throw new Error("EXCEEDS_AVAILABLE_STOCK: The requested quantity exceeds the available stock for this item.");
     }
 
+    if (args.weightLbs !== undefined && (!Number.isFinite(args.weightLbs) || args.weightLbs < 0 || args.weightLbs > 5000)) {
+      throw new Error("INVALID_WEIGHT: Pounds must be between 0 and 5000.");
+    }
+    // Weigh-by-unit items need no scale: pounds and ounces convert directly.
+    const weightLbs =
+      args.weightLbs ??
+      (inventoryItem.unit === "Pounds"
+        ? args.quantity
+        : inventoryItem.unit === "Ounces"
+          ? Math.round((args.quantity / 16) * 100) / 100
+          : undefined);
+
     const now = Date.now();
     const lineItemId = await ctx.db.insert("distributionLineItems", {
       distributionRecordId: args.distributionRecordId,
@@ -48,7 +60,7 @@ export const create = mutation({
       category: inventoryItem.category,
       quantity: args.quantity,
       unit: inventoryItem.unit,
-      weightLbs: args.weightLbs,
+      weightLbs,
       createdAt: now,
     });
 
