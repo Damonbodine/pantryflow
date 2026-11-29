@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
+import { buildClientSearchText, generateUniqueClientCode } from "./lib/clientCodes";
 
 // Development only: deletes every table and loads demo data. Refuses to run
 // on a deployment that already has data unless you pass {"wipe": true}.
@@ -425,6 +426,34 @@ export const seed = internalMutation({
       createdAt: now - 90 * DAY,
       updatedAt: now - 4 * DAY,
     });
+
+    // Card codes, search text, and sample TEFAP declarations for check-in.
+    const tefapSamples: Record<string, { signedDaysAgo: number; income: boolean; programs: ("SNAP" | "WIC" | "Medicaid" | "SSI")[] }> = {
+      [client1]: { signedDaysAgo: 40, income: true, programs: [] },
+      [client2]: { signedDaysAgo: 350, income: false, programs: ["SNAP"] },
+      [_client5]: { signedDaysAgo: 400, income: true, programs: ["SSI"] },
+    };
+    for (const id of [client1, client2, client3, _client4, _client5]) {
+      const c = await ctx.db.get(id);
+      if (!c) continue;
+      const clientCode = await generateUniqueClientCode(ctx, orgId);
+      const tefap = tefapSamples[id];
+      await ctx.db.patch(id, {
+        clientCode,
+        searchText: buildClientSearchText({ ...c, clientCode }),
+        lastVisitLocationId: c.lastVisitAt ? loc2 : undefined,
+        ...(tefap
+          ? {
+              tefapSignedAt: now - tefap.signedDaysAgo * DAY,
+              tefapHouseholdSize: c.householdSize,
+              tefapIncomeAtOrBelowThreshold: tefap.income,
+              tefapPrograms: tefap.programs,
+              tefapExpiresAt: now - tefap.signedDaysAgo * DAY + 365 * DAY,
+              tefapRecordedById: user5,
+            }
+          : {}),
+      });
+    }
 
     // ── 7. Donation Batches ───────────────────────────────────────────
     const batch1 = await ctx.db.insert("donationBatches", {

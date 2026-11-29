@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { LoadingSkeleton } from "@/components/shared/LoadingSkeleton";
 import Link from "next/link";
-import { Pencil, Users, Phone, Mail, MapPin } from "lucide-react";
+import { Pencil, Users, Phone, Mail, MapPin, IdCard } from "lucide-react";
+import { ClientTefapCard } from "./ClientTefapCard";
+import { formatCode } from "@/lib/checkin/rules";
 import type { Id } from "../../../convex/_generated/dataModel";
 
 export function ClientDetail({ clientId }: { clientId: Id<"clients"> }) {
@@ -40,11 +42,18 @@ export function ClientDetail({ clientId }: { clientId: Id<"clients"> }) {
             )}
           </div>
         </div>
-        <Button variant="outline" asChild>
-          <Link href={`/clients/${clientId}/edit`}>
-            <Pencil className="mr-2 h-4 w-4" /> Edit
-          </Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" asChild>
+            <Link href={`/print/client-card/${clientId}`} target="_blank">
+              <IdCard className="mr-2 h-4 w-4" /> {client.clientCode ? `Card ${formatCode(client.clientCode)}` : "Print card"}
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href={`/clients/${clientId}/edit`}>
+              <Pencil className="mr-2 h-4 w-4" /> Edit
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
@@ -68,13 +77,15 @@ export function ClientDetail({ clientId }: { clientId: Id<"clients"> }) {
           <CardContent className="space-y-3">
             <div className="flex items-center gap-2"><Users className="h-4 w-4 text-muted-foreground" /><span className="font-medium">{client.householdSize} members</span></div>
             {client.householdMinors != null && <div className="flex justify-between"><span className="text-muted-foreground">Children (under 18)</span><span>{client.householdMinors}</span></div>}
-            {client.householdSeniors != null && <div className="flex justify-between"><span className="text-muted-foreground">Seniors (65+)</span><span>{client.householdSeniors}</span></div>}
+            {client.householdSeniors != null && <div className="flex justify-between"><span className="text-muted-foreground">Seniors (60+)</span><span>{client.householdSeniors}</span></div>}
             {client.dietaryRestrictions && client.dietaryRestrictions.length > 0 && <div className="flex justify-between"><span className="text-muted-foreground">Dietary</span><span>{client.dietaryRestrictions.join(", ")}</span></div>}
             <div className="flex justify-between"><span className="text-muted-foreground">Last Visit</span><span>{client.lastVisitAt ? new Date(client.lastVisitAt).toLocaleDateString() : "Never"}</span></div>
             <div className="flex justify-between"><span className="text-muted-foreground">Registered</span><span>{new Date(client.createdAt).toLocaleDateString()}</span></div>
           </CardContent>
         </Card>
       </div>
+
+      <ClientTefapCard clientId={clientId} householdSize={client.householdSize} />
 
       {client.notes && (
         <Card className="shadow-warm">

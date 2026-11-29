@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { getCurrentUser, assertRole, assertSameOrg, getOrgDistribution, getOrgDistributionRecord } from "./lib/auth";
+import { householdBreakdown, isTefapEligibleAt } from "./lib/checkInRules";
 
 export const listByDistribution = query({
   args: {
@@ -73,6 +74,7 @@ export const checkIn = mutation({
     }
 
     const now = Date.now();
+    const household = householdBreakdown(client);
     const recordId = await ctx.db.insert("distributionRecords", {
       distributionId: args.distributionId,
       clientId: args.clientId,
@@ -81,10 +83,16 @@ export const checkIn = mutation({
       householdSizeAtVisit: client.householdSize,
       dietaryRestrictionsAtVisit: client.dietaryRestrictions,
       status: "CheckedIn",
+      childrenAtVisit: household.children,
+      adultsAtVisit: household.adults,
+      seniorsAtVisit: household.seniors,
+      isFirstVisit: !client.lastVisitAt,
+      tefapEligibleAtVisit: isTefapEligibleAt(client, now),
+      clientLastVisitAtBefore: client.lastVisitAt,
       createdAt: now,
     });
 
-    await ctx.db.patch(args.clientId, { lastVisitAt: now, updatedAt: now });
+    await ctx.db.patch(args.clientId, { lastVisitAt: now, lastVisitLocationId: distribution.locationId, updatedAt: now });
 
     await ctx.db.insert("auditLogs", {
       organizationId: currentUser.organizationId,
@@ -172,6 +180,8 @@ export const fulfill = mutation({
     for (const li of lineItems) {
       totalWeight += li.weightLbs ?? 0;
     }
+    // Keep pounds entered at check-in if no line item has a weight.
+    if (totalWeight === 0 && existing.totalWeightLbs) totalWeight = existing.totalWeightLbs;
 
     const now = Date.now();
     await ctx.db.patch(args.id, {

@@ -1,6 +1,8 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+import { tefapProgramValidator, overrideRuleValidator } from "./lib/validators";
+
 export default defineSchema({
   users: defineTable({
     clerkId: v.string(),
@@ -36,6 +38,15 @@ export default defineSchema({
     website: v.optional(v.string()),
     taxId: v.optional(v.string()),
     defaultVisitFrequencyDays: v.number(),
+    // Check-in settings. All optional so existing organizations keep working.
+    allowVolunteerQuickAdd: v.optional(v.boolean()),
+    defaultPoundsPerHousehold: v.optional(v.number()),
+    // TEFAP settings. Income limits are entered by an Admin from the figures
+    // their state agency publishes; PantryFlow never ships them as fact.
+    tefapRenewalMonths: v.optional(v.number()),
+    tefapIncomeLimits: v.optional(v.array(v.object({ householdSize: v.number(), annualIncome: v.number() }))),
+    tefapIncomeLimitPerAdditionalMember: v.optional(v.number()),
+    tefapThresholdNote: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   }),
@@ -84,13 +95,28 @@ export default defineSchema({
     eligibilityExpiresAt: v.optional(v.number()),
     visitFrequencyOverrideDays: v.optional(v.number()),
     lastVisitAt: v.optional(v.number()),
+    lastVisitLocationId: v.optional(v.id("locations")),
     notes: v.optional(v.string()),
+    // Short code printed on the client's card (unambiguous alphabet, e.g. "K7M3QP").
+    clientCode: v.optional(v.string()),
+    // Lower-cased name, phone digits and code, kept in sync for the search index.
+    searchText: v.optional(v.string()),
+    // TEFAP self-declaration.
+    tefapSignedAt: v.optional(v.number()),
+    tefapHouseholdSize: v.optional(v.number()),
+    tefapIncomeAtOrBelowThreshold: v.optional(v.boolean()),
+    tefapPrograms: v.optional(v.array(tefapProgramValidator)),
+    tefapExpiresAt: v.optional(v.number()),
+    tefapRecordedById: v.optional(v.id("users")),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_organizationId", ["organizationId"])
     .index("by_eligibilityStatus", ["eligibilityStatus"])
-    .index("by_lastName", ["lastName"]),
+    .index("by_lastName", ["lastName"])
+    .index("by_organizationId_and_clientCode", ["organizationId", "clientCode"])
+    .index("by_lastVisitLocationId_and_lastVisitAt", ["lastVisitLocationId", "lastVisitAt"])
+    .searchIndex("search_text", { searchField: "searchText", filterFields: ["organizationId"] }),
 
   donors: defineTable({
     organizationId: v.id("organizations"),
@@ -136,7 +162,9 @@ export default defineSchema({
     .index("by_donorId", ["donorId"])
     .index("by_locationId", ["locationId"])
     .index("by_receivedById", ["receivedById"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_organizationId_and_receivedAt", ["organizationId", "receivedAt"])
+    .index("by_locationId_and_receivedAt", ["locationId", "receivedAt"]),
 
   inventoryItems: defineTable({
     organizationId: v.id("organizations"),
@@ -188,7 +216,9 @@ export default defineSchema({
     .index("by_locationId", ["locationId"])
     .index("by_leadId", ["leadId"])
     .index("by_status", ["status"])
-    .index("by_scheduledDate", ["scheduledDate"]),
+    .index("by_scheduledDate", ["scheduledDate"])
+    .index("by_organizationId_and_scheduledDate", ["organizationId", "scheduledDate"])
+    .index("by_locationId_and_scheduledDate", ["locationId", "scheduledDate"]),
 
   distributionRecords: defineTable({
     distributionId: v.id("distributions"),
@@ -202,12 +232,29 @@ export default defineSchema({
     status: v.union(v.literal("CheckedIn"), v.literal("InProgress"), v.literal("Fulfilled"), v.literal("NoShow")),
     totalWeightLbs: v.optional(v.number()),
     notes: v.optional(v.string()),
+    // Age breakdown at the visit (TEFAP brackets 0-17, 18-59, 60+).
+    childrenAtVisit: v.optional(v.number()),
+    adultsAtVisit: v.optional(v.number()),
+    seniorsAtVisit: v.optional(v.number()),
+    isFirstVisit: v.optional(v.boolean()),
+    tefapEligibleAtVisit: v.optional(v.boolean()),
+    overrideRules: v.optional(v.array(overrideRuleValidator)),
+    overrideReason: v.optional(v.string()),
+    // Set by the check-in screen so a visit retried after a dropped connection
+    // or synced from the offline queue is only ever recorded once.
+    idempotencyKey: v.optional(v.string()),
+    recordedOffline: v.optional(v.boolean()),
+    // An offline visit that broke a rule and had no override reason.
+    needsReview: v.optional(v.boolean()),
+    // The client's last visit before this one, so an undo can restore it.
+    clientLastVisitAtBefore: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_distributionId", ["distributionId"])
     .index("by_clientId", ["clientId"])
     .index("by_checkedInById", ["checkedInById"])
-    .index("by_status", ["status"]),
+    .index("by_status", ["status"])
+    .index("by_idempotencyKey", ["idempotencyKey"]),
 
   distributionLineItems: defineTable({
     distributionRecordId: v.id("distributionRecords"),

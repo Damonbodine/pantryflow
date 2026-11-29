@@ -27,10 +27,37 @@ export const update = mutation({
     website: v.optional(v.string()),
     taxId: v.optional(v.string()),
     defaultVisitFrequencyDays: v.optional(v.number()),
+    allowVolunteerQuickAdd: v.optional(v.boolean()),
+    defaultPoundsPerHousehold: v.optional(v.number()),
+    tefapRenewalMonths: v.optional(v.number()),
+    tefapIncomeLimits: v.optional(v.array(v.object({ householdSize: v.number(), annualIncome: v.number() }))),
+    tefapIncomeLimitPerAdditionalMember: v.optional(v.number()),
+    tefapThresholdNote: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin"]);
+
+    if (args.defaultVisitFrequencyDays !== undefined && (!Number.isInteger(args.defaultVisitFrequencyDays) || args.defaultVisitFrequencyDays < 0 || args.defaultVisitFrequencyDays > 365)) {
+      throw new Error("INVALID_SETTING: Visit frequency must be a whole number of days from 0 to 365.");
+    }
+    if (args.defaultPoundsPerHousehold !== undefined && (!Number.isFinite(args.defaultPoundsPerHousehold) || args.defaultPoundsPerHousehold < 0 || args.defaultPoundsPerHousehold > 500)) {
+      throw new Error("INVALID_SETTING: Default pounds per household must be between 0 and 500.");
+    }
+    if (args.tefapRenewalMonths !== undefined && (!Number.isInteger(args.tefapRenewalMonths) || args.tefapRenewalMonths < 1 || args.tefapRenewalMonths > 36)) {
+      throw new Error("INVALID_SETTING: TEFAP renewal must be 1 to 36 months.");
+    }
+    if (args.tefapIncomeLimits !== undefined) {
+      if (args.tefapIncomeLimits.length > 20) throw new Error("INVALID_SETTING: Enter at most 20 household sizes.");
+      for (const row of args.tefapIncomeLimits) {
+        if (!Number.isInteger(row.householdSize) || row.householdSize < 1 || row.householdSize > 20 || !Number.isFinite(row.annualIncome) || row.annualIncome < 0) {
+          throw new Error("INVALID_SETTING: Each income limit needs a household size from 1 to 20 and an amount of 0 or more.");
+        }
+      }
+    }
+    if (args.tefapThresholdNote !== undefined && args.tefapThresholdNote.length > 500) {
+      throw new Error("INVALID_SETTING: Keep the threshold note under 500 characters.");
+    }
 
     if (args.id !== currentUser.organizationId) {
       throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");

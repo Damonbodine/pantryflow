@@ -359,7 +359,7 @@ export function ClientForm({ initialData }: ClientFormProps) {
             name="householdSeniors"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Seniors (65+)</FormLabel>
+                <FormLabel>Seniors (60+)</FormLabel>
                 <FormControl>
                   <Input type="number" min="0" {...field} value={field.value ?? ""} />
                 </FormControl>

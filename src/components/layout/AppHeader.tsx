@@ -31,6 +31,10 @@ const routeLabels: Record<string, string> = {
   "check-in": "Check In",
   fulfill: "Fulfill",
   notifications: "Notifications",
+  reports: "Reports",
+  tefap: "Monthly TEFAP Report",
+  settings: "Settings",
+  users: "Users",
 };
 
 export function AppHeader() {

@@ -254,9 +254,18 @@ export const complete = mutation({
         .query("distributionLineItems")
         .withIndex("by_distributionRecordId", (q) => q.eq("distributionRecordId", record._id))
         .collect();
+      let recordWeight = 0;
       for (const li of lineItems) {
-        totalWeight += li.weightLbs ?? 0;
+        recordWeight += li.weightLbs ?? 0;
         totalItems += li.quantity;
+      }
+      totalWeight += recordWeight > 0 ? recordWeight : record.totalWeightLbs ?? 0;
+    }
+    // Visits from the check-in screen that were never fulfilled line by line
+    // still count their pounds (entered at check-in).
+    for (const record of records) {
+      if (record.status === "CheckedIn" || record.status === "InProgress") {
+        totalWeight += record.totalWeightLbs ?? 0;
       }
     }
 

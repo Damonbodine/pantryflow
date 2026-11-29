@@ -26,6 +26,9 @@ import {
   BarChart3,
   Leaf,
   UserCog,
+  ScanLine,
+  FileText,
+  Settings,
 } from "lucide-react";
 import { withPreservedDemoQuery } from "@/lib/demo";
 import { useAuthedQuery } from "@/hooks/use-authed-query";
@@ -53,6 +56,9 @@ export function AppSidebar() {
   const searchParams = useSearchParams();
   const currentUser = useAuthedQuery(api.users.getCurrentUser);
   const isAdmin = currentUser?.role === "Admin" && currentUser.isActive;
+  const canCheckIn =
+    !!currentUser?.isActive && ["Admin", "PantryManager", "VolunteerLead", "Volunteer"].includes(currentUser.role);
+  const canReport = !!currentUser?.isActive && ["Admin", "PantryManager"].includes(currentUser.role);
 
   return (
     <Sidebar className="border-r border-border">
@@ -63,6 +69,21 @@ export function AppSidebar() {
         </Link>
       </SidebarHeader>
       <SidebarContent>
+        {canCheckIn && (
+          <SidebarGroup>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href="/check-in" className="min-h-touch" />}
+                  className="bg-primary/15 font-semibold text-primary hover:bg-primary/25"
+                >
+                  <ScanLine className="h-4 w-4" />
+                  <span>Check-in</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroup>
+        )}
         <SidebarGroup>
           <SidebarGroupLabel>Main</SidebarGroupLabel>
           <SidebarMenu>
@@ -95,6 +116,17 @@ export function AppSidebar() {
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ))}
+            {canReport && (
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href={withPreservedDemoQuery("/reports/tefap", searchParams)} className="min-h-touch" />}
+                  isActive={pathname === "/reports/tefap"}
+                >
+                  <FileText className="h-4 w-4" />
+                  <span>Monthly TEFAP Report</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )}
           </SidebarMenu>
         </SidebarGroup>
         {isAdmin && (
@@ -108,6 +140,15 @@ export function AppSidebar() {
                 >
                   <UserCog className="h-4 w-4" />
                   <span>Users</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  render={<Link href={withPreservedDemoQuery("/settings", searchParams)} className="min-h-touch" />}
+                  isActive={pathname === "/settings"}
+                >
+                  <Settings className="h-4 w-4" />
+                  <span>Settings</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>

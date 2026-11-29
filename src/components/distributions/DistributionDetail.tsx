@@ -63,7 +63,7 @@ export function DistributionDetail({ distributionId }: { distributionId: Id<"dis
           {dist.status === "Active" && (
             <>
               <Button variant="outline" asChild>
-                <Link href={`/distributions/${distributionId}/check-in`}>
+                <Link href={`/check-in/${distributionId}`}>
                   <UserCheck className="mr-1 h-4 w-4" /> Check In
                 </Link>
               </Button>
