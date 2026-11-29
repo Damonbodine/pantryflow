@@ -3,9 +3,10 @@
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/layout/AppSidebar";
 import { AppHeader } from "@/components/layout/AppHeader";
-import { Authenticated, AuthLoading } from "convex/react";
+import { Authenticated, AuthLoading, Unauthenticated } from "convex/react";
 import { LoadingSkeleton } from "@/components/shared/LoadingSkeleton";
 import { DemoMode } from "@/components/demo-mode";
+import { AccessGate } from "@/components/auth/AccessGate";
 
 export default function DashboardLayout({
   children,
@@ -21,13 +22,18 @@ export default function DashboardLayout({
           </div>
         </AuthLoading>
         <Authenticated>
-          <AppSidebar />
-          <div className="flex flex-1 flex-col">
-            <AppHeader />
-            <main className="flex-1 p-6 bg-background">{children}</main>
-            <DemoMode />
-          </div>
+          <AccessGate>
+            <AppSidebar />
+            <div className="flex flex-1 flex-col">
+              <AppHeader />
+              <main className="flex-1 p-6 bg-background">{children}</main>
+              <DemoMode />
+            </div>
+          </AccessGate>
         </Authenticated>
+        <Unauthenticated>
+          <AccessGate>{null}</AccessGate>
+        </Unauthenticated>
       </div>
     </SidebarProvider>
   );

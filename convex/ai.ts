@@ -1,7 +1,20 @@
 import { action } from "./_generated/server";
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 
-const MODEL = "nvidia/nemotron-3-super-120b-a12b:free";
+function model() {
+  return process.env.OPENROUTER_MODEL ?? "nvidia/nemotron-3-super-120b-a12b:free";
+}
+
+// Keeps a single request from sending an unbounded prompt.
+const MAX_PROMPT_CHARS = 20000;
+
+// Who may use each notes helper, matching who can edit that kind of record.
+const FIELD_ROLES: Record<string, string[]> = {
+  donationNotes: ["Admin", "PantryManager", "VolunteerLead"],
+  distributionNotes: ["Admin", "PantryManager", "VolunteerLead"],
+  clientNotes: ["Admin", "PantryManager", "ClientServices"],
+};
 
 const SYSTEM_PROMPTS: Record<string, string> = {
   donationNotes:
@@ -13,6 +26,9 @@ const SYSTEM_PROMPTS: Record<string, string> = {
 };
 
 async function callOpenRouter(systemPrompt: string, userPrompt: string): Promise<string> {
+  if (userPrompt.length > MAX_PROMPT_CHARS) {
+    throw new Error("That is too much text for the AI helper. Try a shorter entry.");
+  }
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
     throw new Error("OPENROUTER_API_KEY environment variable is not set");
@@ -27,7 +43,7 @@ async function callOpenRouter(systemPrompt: string, userPrompt: string): Promise
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: model(),
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -60,6 +76,7 @@ export const generate = action({
     if (!systemPrompt) {
       throw new Error(`Unknown field name: ${args.fieldName}`);
     }
+    await ctx.runQuery(internal.users.assertAiCaller, { roles: FIELD_ROLES[args.fieldName] });
 
     return await callOpenRouter(
       systemPrompt,
@@ -73,6 +90,7 @@ export const categorizeDonation = action({
     description: v.string(),
   },
   handler: async (ctx, args) => {
+    await ctx.runQuery(internal.users.assertAiCaller, { roles: ["Admin", "PantryManager", "VolunteerLead"] });
     const result = await callOpenRouter(
       `You are a food pantry inventory specialist. Given a donation description, analyze it and return a JSON object with these fields:
 - category: one of "Produce", "Dairy", "Protein", "Grains", "Canned", "Beverages", "Snacks", "PreparedMeals", "HygieneNonFood", "Baby", "Other"
@@ -112,6 +130,7 @@ export const generateDistributionPlan = action({
     ),
   },
   handler: async (ctx, args) => {
+    await ctx.runQuery(internal.users.assertAiCaller, { roles: ["Admin", "PantryManager", "VolunteerLead"] });
     const now = Date.now();
     const inventorySummary = args.inventory.map((item) => ({
       ...item,
@@ -163,6 +182,7 @@ export const generateThankYou = action({
     ),
   },
   handler: async (ctx, args) => {
+    await ctx.runQuery(internal.users.assertAiCaller, { roles: ["Admin", "PantryManager", "VolunteerLead"] });
     return await callOpenRouter(
       `You are writing a heartfelt, personalized thank-you message on behalf of a food pantry to a donor. Mention specific items and quantities they donated. Include the real impact (e.g., "Your 200 lbs of donations will help feed approximately 50 families"). Be warm, sincere, and specific. Keep it to 3-4 paragraphs. Output only the thank-you message text.`,
       `Donor name: ${args.donorName}
@@ -205,6 +225,7 @@ export const generateInventoryInsight = action({
     }),
   },
   handler: async (ctx, args) => {
+    await ctx.runQuery(internal.users.assertAiCaller, {});
     const result = await callOpenRouter(
       `You are a food pantry inventory analyst. Analyze the current inventory data and provide insights. Return a JSON object with:
 - lowStockWarnings: array of { item, category, currentQuantity, recommendation }

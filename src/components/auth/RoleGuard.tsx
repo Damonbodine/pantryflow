@@ -2,7 +2,6 @@
 
 import { useAuthedQuery } from "@/hooks/use-authed-query";
 import { api } from "../../../convex/_generated/api";
-import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,12 +22,8 @@ interface RoleGuardProps {
 }
 
 export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
-  const { userId } = useAuth();
   const router = useRouter();
-  const currentUser = useAuthedQuery(
-    api.users.getByClerkId,
-    userId ? { clerkId: userId } : "skip"
-  );
+  const currentUser = useAuthedQuery(api.users.getCurrentUser);
 
   useEffect(() => {
     if (currentUser && !allowedRoles.includes(currentUser.role as Role)) {
@@ -46,7 +41,7 @@ export function RoleGuard({ allowedRoles, children }: RoleGuardProps) {
     );
   }
 
-  if (!allowedRoles.includes(currentUser.role as Role)) {
+  if (!currentUser.isActive || !allowedRoles.includes(currentUser.role as Role)) {
     return null;
   }
 

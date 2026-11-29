@@ -9,7 +9,8 @@ export default defineSchema({
     phone: v.optional(v.string()),
     avatarUrl: v.optional(v.string()),
     role: v.union(v.literal("Admin"), v.literal("PantryManager"), v.literal("VolunteerLead"), v.literal("Volunteer"), v.literal("ClientServices")),
-    organizationId: v.id("organizations"),
+    // Empty until an Admin adds a new sign-up to their organization.
+    organizationId: v.optional(v.id("organizations")),
     assignedLocationIds: v.optional(v.array(v.id("locations"))),
     bio: v.optional(v.string()),
     isActive: v.boolean(),

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
-import { getCurrentUser, assertRole } from "./lib/auth";
+import { getCurrentUser, assertRole, assertSameOrg } from "./lib/auth";
 
 export const list = query({
   args: {
@@ -11,10 +11,11 @@ export const list = query({
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin"]);
+    if (args.locationId !== undefined) assertSameOrg(currentUser, await ctx.db.get(args.locationId));
 
     let logsQuery;
     if (args.action !== undefined) {
-      logsQuery = ctx.db.query("auditLogs").withIndex("by_action", (q) => q.eq("action", args.action!));
+      logsQuery = ctx.db.query("auditLogs").withIndex("by_action", (q) => q.eq("action", args.action!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId));
     } else if (args.locationId !== undefined) {
       logsQuery = ctx.db.query("auditLogs").withIndex("by_locationId", (q) => q.eq("locationId", args.locationId!));
     } else {
@@ -46,6 +47,7 @@ export const listByEntity = query({
     const logs = await ctx.db
       .query("auditLogs")
       .withIndex("by_entityType", (q) => q.eq("entityType", args.entityType))
+      .filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId))
       .collect();
 
     const filtered = logs.filter((l) => l.entityId === args.entityId);

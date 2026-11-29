@@ -1,11 +1,12 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
-import { getCurrentUser } from "./lib/auth";
+import { getCurrentUser, assertSameOrg } from "./lib/auth";
 
 export const getInventoryStats = query({
   args: { locationId: v.optional(v.id("locations")) },
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
+    if (args.locationId !== undefined) assertSameOrg(currentUser, await ctx.db.get(args.locationId));
 
     let items;
     if (args.locationId !== undefined) {
@@ -60,6 +61,7 @@ export const getWasteStats = query({
   },
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
+    if (args.locationId !== undefined) assertSameOrg(currentUser, await ctx.db.get(args.locationId));
 
     let items;
     if (args.locationId !== undefined) {
@@ -111,6 +113,7 @@ export const getImpactStats = query({
   },
   handler: async (ctx, args) => {
     const currentUser = await getCurrentUser(ctx);
+    if (args.locationId !== undefined) assertSameOrg(currentUser, await ctx.db.get(args.locationId));
 
     let distributions;
     if (args.locationId !== undefined) {

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, assertRole } from "./lib/auth";
+import { getCurrentUser, assertRole, assertSameOrg } from "./lib/auth";
 
 export const list = query({
   args: {
@@ -13,7 +13,7 @@ export const list = query({
 
     let clientsQuery;
     if (args.eligibilityStatus !== undefined) {
-      clientsQuery = ctx.db.query("clients").withIndex("by_eligibilityStatus", (q) => q.eq("eligibilityStatus", args.eligibilityStatus!));
+      clientsQuery = ctx.db.query("clients").withIndex("by_eligibilityStatus", (q) => q.eq("eligibilityStatus", args.eligibilityStatus!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId));
     } else {
       clientsQuery = ctx.db.query("clients").withIndex("by_organizationId", (q) => q.eq("organizationId", currentUser.organizationId));
     }
@@ -26,9 +26,9 @@ export const list = query({
 export const getById = query({
   args: { id: v.id("clients") },
   handler: async (ctx, args) => {
-    await getCurrentUser(ctx);
-    const client = await ctx.db.get(args.id);
-    if (!client) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const currentUser = await getCurrentUser(ctx);
+    assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead", "ClientServices"]);
+    const client = assertSameOrg(currentUser, await ctx.db.get(args.id));
     return client;
   },
 });
@@ -43,12 +43,33 @@ export const search = query({
       .collect();
 
     const searchTerm = args.query.toLowerCase();
-    return allClients.filter(
+    const matches = allClients.filter(
       (c) =>
         c.firstName.toLowerCase().includes(searchTerm) ||
         c.lastName.toLowerCase().includes(searchTerm) ||
         c.phone.includes(searchTerm)
     ).slice(0, 20);
+
+    // Volunteers search only to check people in, so they get just what the
+    // check-in screen needs, not income, address or case notes.
+    if (currentUser.role === "Volunteer") {
+      return matches.map((c) => ({
+        _id: c._id,
+        _creationTime: c._creationTime,
+        organizationId: c.organizationId,
+        firstName: c.firstName,
+        lastName: c.lastName,
+        phone: c.phone,
+        householdSize: c.householdSize,
+        eligibilityStatus: c.eligibilityStatus,
+        dietaryRestrictions: c.dietaryRestrictions,
+        preferredLanguage: c.preferredLanguage,
+        lastVisitAt: c.lastVisitAt,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
+      }));
+    }
+    return matches;
   },
 });
 
@@ -137,8 +158,7 @@ export const update = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "ClientServices"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     const { id, ...fields } = args;
     const updates: Record<string, unknown> = {};

@@ -1,11 +1,12 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, assertRole } from "./lib/auth";
+import { getCurrentUser, assertRole, assertSameOrg, inSameOrg, getOrgDistributionRecord } from "./lib/auth";
 
 export const listByRecord = query({
   args: { distributionRecordId: v.id("distributionRecords") },
   handler: async (ctx, args) => {
-    await getCurrentUser(ctx);
+    const currentUser = await getCurrentUser(ctx);
+    await getOrgDistributionRecord(ctx, currentUser, args.distributionRecordId);
     return await ctx.db
       .query("distributionLineItems")
       .withIndex("by_distributionRecordId", (q) => q.eq("distributionRecordId", args.distributionRecordId))
@@ -24,16 +25,12 @@ export const create = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead", "Volunteer"]);
 
-    const record = await ctx.db.get(args.distributionRecordId);
-    if (!record) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
-
-    const distribution = await ctx.db.get(record.distributionId);
-    if (!distribution || distribution.status !== "Active") {
+    const { distribution } = await getOrgDistributionRecord(ctx, currentUser, args.distributionRecordId);
+    if (distribution.status !== "Active") {
       throw new Error("DISTRIBUTION_NOT_ACTIVE: This distribution event is not currently active. Records can only be created or modified during active distributions.");
     }
 
-    const inventoryItem = await ctx.db.get(args.inventoryItemId);
-    if (!inventoryItem) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const inventoryItem = assertSameOrg(currentUser, await ctx.db.get(args.inventoryItemId));
 
     if (inventoryItem.status === "Expired" || inventoryItem.status === "WrittenOff") {
       throw new Error("EXPIRED_ITEM_DISTRIBUTION: Expired or written-off items cannot be distributed.");
@@ -90,16 +87,13 @@ export const delete_ = mutation({
     const lineItem = await ctx.db.get(args.id);
     if (!lineItem) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
 
-    const record = await ctx.db.get(lineItem.distributionRecordId);
-    if (record) {
-      const distribution = await ctx.db.get(record.distributionId);
-      if (!distribution || distribution.status !== "Active") {
-        throw new Error("DISTRIBUTION_NOT_ACTIVE: This distribution event is not currently active. Records can only be created or modified during active distributions.");
-      }
+    const { distribution } = await getOrgDistributionRecord(ctx, currentUser, lineItem.distributionRecordId);
+    if (distribution.status !== "Active") {
+      throw new Error("DISTRIBUTION_NOT_ACTIVE: This distribution event is not currently active. Records can only be created or modified during active distributions.");
     }
 
     const inventoryItem = await ctx.db.get(lineItem.inventoryItemId);
-    if (inventoryItem) {
+    if (inventoryItem && inSameOrg(currentUser, inventoryItem)) {
       const restoredQuantity = inventoryItem.quantity + lineItem.quantity;
       const restoredStatus =
         inventoryItem.status === "Expired" || inventoryItem.status === "WrittenOff"

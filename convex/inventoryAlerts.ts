@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation, internalMutation } from "./_generated/server";
-import { getCurrentUser, assertRole, assertLocationAccess } from "./lib/auth";
+import { getCurrentUser, assertRole, assertLocationAccess, assertSameOrg } from "./lib/auth";
 
 export const list = query({
   args: {
@@ -14,11 +14,11 @@ export const list = query({
 
     let alertsQuery;
     if (args.type !== undefined) {
-      alertsQuery = ctx.db.query("inventoryAlerts").withIndex("by_type", (q) => q.eq("type", args.type!));
+      alertsQuery = ctx.db.query("inventoryAlerts").withIndex("by_type", (q) => q.eq("type", args.type!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId));
     } else if (args.severity !== undefined) {
-      alertsQuery = ctx.db.query("inventoryAlerts").withIndex("by_severity", (q) => q.eq("severity", args.severity!));
+      alertsQuery = ctx.db.query("inventoryAlerts").withIndex("by_severity", (q) => q.eq("severity", args.severity!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId));
     } else if (args.isResolved !== undefined) {
-      alertsQuery = ctx.db.query("inventoryAlerts").withIndex("by_isResolved", (q) => q.eq("isResolved", args.isResolved!));
+      alertsQuery = ctx.db.query("inventoryAlerts").withIndex("by_isResolved", (q) => q.eq("isResolved", args.isResolved!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId));
     } else {
       alertsQuery = ctx.db.query("inventoryAlerts").withIndex("by_organizationId", (q) => q.eq("organizationId", currentUser.organizationId));
     }
@@ -45,6 +45,7 @@ export const listByLocation = query({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead"]);
 
+    assertSameOrg(currentUser, await ctx.db.get(args.locationId));
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, args.locationId);
     }
@@ -64,9 +65,8 @@ export const listByLocation = query({
 export const getById = query({
   args: { id: v.id("inventoryAlerts") },
   handler: async (ctx, args) => {
-    await getCurrentUser(ctx);
-    const alert = await ctx.db.get(args.id);
-    if (!alert) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const currentUser = await getCurrentUser(ctx);
+    const alert = assertSameOrg(currentUser, await ctx.db.get(args.id));
     return alert;
   },
 });
@@ -77,8 +77,7 @@ export const resolve = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, existing.locationId);
@@ -101,8 +100,7 @@ export const acknowledge = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager", "VolunteerLead"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     await ctx.db.patch(args.id, { acknowledgedAt: Date.now() });
 

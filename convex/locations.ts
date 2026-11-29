@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, assertRole, assertLocationAccess } from "./lib/auth";
+import { getCurrentUser, assertRole, assertLocationAccess, assertSameOrg } from "./lib/auth";
 
 export const list = query({
   args: {
@@ -12,7 +12,7 @@ export const list = query({
 
     let locationsQuery;
     if (args.type !== undefined) {
-      locationsQuery = ctx.db.query("locations").withIndex("by_type", (q) => q.eq("type", args.type!));
+      locationsQuery = ctx.db.query("locations").withIndex("by_type", (q) => q.eq("type", args.type!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId));
     } else {
       locationsQuery = ctx.db.query("locations").withIndex("by_organizationId", (q) => q.eq("organizationId", currentUser.organizationId));
     }
@@ -28,9 +28,8 @@ export const list = query({
 export const getById = query({
   args: { id: v.id("locations") },
   handler: async (ctx, args) => {
-    await getCurrentUser(ctx);
-    const location = await ctx.db.get(args.id);
-    if (!location) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const currentUser = await getCurrentUser(ctx);
+    const location = assertSameOrg(currentUser, await ctx.db.get(args.id));
     return location;
   },
 });
@@ -114,8 +113,7 @@ export const update = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin", "PantryManager"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     if (currentUser.role === "PantryManager") {
       assertLocationAccess(currentUser, args.id);
@@ -150,8 +148,7 @@ export const deactivate = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     await ctx.db.patch(args.id, { isActive: false, updatedAt: Date.now() });
 

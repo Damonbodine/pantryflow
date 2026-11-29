@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { query, mutation } from "./_generated/server";
+import { query, mutation, internalMutation } from "./_generated/server";
 import { getCurrentUser, assertRole } from "./lib/auth";
 
 export const get = query({
@@ -32,6 +32,9 @@ export const update = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin"]);
 
+    if (args.id !== currentUser.organizationId) {
+      throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    }
     const existing = await ctx.db.get(args.id);
     if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
 
@@ -55,5 +58,36 @@ export const update = mutation({
     });
 
     return id;
+  },
+});
+
+// Create an organization for a fresh deployment. Not callable from the browser:
+//   npx convex run organizations:create '{"name":"Your Food Bank"}' --prod
+// Fill in the rest of the details afterwards.
+export const create = internalMutation({
+  args: {
+    name: v.string(),
+    address: v.optional(v.string()),
+    city: v.optional(v.string()),
+    state: v.optional(v.string()),
+    zipCode: v.optional(v.string()),
+    phone: v.optional(v.string()),
+    email: v.optional(v.string()),
+    defaultVisitFrequencyDays: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const now = Date.now();
+    return await ctx.db.insert("organizations", {
+      name: args.name,
+      address: args.address ?? "",
+      city: args.city ?? "",
+      state: args.state ?? "",
+      zipCode: args.zipCode ?? "",
+      phone: args.phone ?? "",
+      email: args.email ?? "",
+      defaultVisitFrequencyDays: args.defaultVisitFrequencyDays ?? 14,
+      createdAt: now,
+      updatedAt: now,
+    });
   },
 });

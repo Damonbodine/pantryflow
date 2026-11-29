@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { getCurrentUser, assertRole } from "./lib/auth";
+import { getCurrentUser, assertRole, assertSameOrg } from "./lib/auth";
 
 export const list = query({
   args: { isActive: v.optional(v.boolean()) },
@@ -11,7 +11,7 @@ export const list = query({
     if (args.isActive !== undefined) {
       categories = await ctx.db
         .query("foodCategories")
-        .withIndex("by_isActive", (q) => q.eq("isActive", args.isActive!))
+        .withIndex("by_isActive", (q) => q.eq("isActive", args.isActive!)).filter((q) => q.eq(q.field("organizationId"), currentUser.organizationId))
         .collect();
     } else {
       categories = await ctx.db
@@ -77,8 +77,7 @@ export const update = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     const { id, ...fields } = args;
     const updates: Record<string, unknown> = {};
@@ -108,8 +107,7 @@ export const delete_ = mutation({
     const currentUser = await getCurrentUser(ctx);
     assertRole(currentUser, ["Admin"]);
 
-    const existing = await ctx.db.get(args.id);
-    if (!existing) throw new Error("ENTITY_NOT_FOUND: The requested record was not found.");
+    const existing = assertSameOrg(currentUser, await ctx.db.get(args.id));
 
     await ctx.db.delete(args.id);
 
