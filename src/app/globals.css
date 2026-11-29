@@ -128,3 +128,24 @@
     0 0 0 8px color-mix(in oklch, var(--color-primary) 18%, transparent),
     0 18px 50px color-mix(in oklch, var(--color-primary) 16%, transparent);
 }
+
+/* ─── Printing (reports, client cards) ─────────────────────── */
+
+@media print {
+  [data-slot="sidebar"],
+  [data-slot="sidebar-gap"],
+  [data-slot="sidebar-container"] {
+    display: none !important;
+  }
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  .print-plain,
+  .print-plain * {
+    color: black !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    border-color: #999 !important;
+  }
+}

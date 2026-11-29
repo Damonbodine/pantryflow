@@ -25,9 +25,13 @@ export default function DashboardLayout({
           <AccessGate>
             <AppSidebar />
             <div className="flex flex-1 flex-col">
-              <AppHeader />
-              <main className="flex-1 p-6 bg-background">{children}</main>
-              <DemoMode />
+              <div className="print:hidden">
+                <AppHeader />
+              </div>
+              <main className="flex-1 p-6 bg-background print:p-0">{children}</main>
+              <div className="print:hidden">
+                <DemoMode />
+              </div>
             </div>
           </AccessGate>
         </Authenticated>

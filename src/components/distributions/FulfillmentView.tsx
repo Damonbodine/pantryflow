@@ -35,6 +35,7 @@ export function FulfillmentView({
 
   const [selectedItemId, setSelectedItemId] = useState("");
   const [quantity, setQuantity] = useState(1);
+  const [weight, setWeight] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [isFulfilling, setIsFulfilling] = useState(false);
 
@@ -44,13 +45,16 @@ export function FulfillmentView({
     if (!selectedItemId) return;
     setIsAdding(true);
     try {
+      const weightLbs = weight.trim() === "" ? undefined : Number(weight);
       await addLineItem({
         distributionRecordId: recordId,
         inventoryItemId: selectedItemId as Id<"inventoryItems">,
         quantity,
+        ...(weightLbs !== undefined && Number.isFinite(weightLbs) ? { weightLbs } : {}),
       });
       setSelectedItemId("");
       setQuantity(1);
+      setWeight("");
     } finally {
       setIsAdding(false);
     }
@@ -107,7 +111,17 @@ export function FulfillmentView({
                   type="number"
                   min={1}
                   value={quantity}
+                  aria-label="Quantity"
                   onChange={(e) => setQuantity(Number(e.target.value))}
+                />
+              </div>
+              <div className="w-28">
+                <Input
+                  inputMode="decimal"
+                  placeholder="lbs"
+                  value={weight}
+                  aria-label="Weight in pounds (optional; filled in for items counted in pounds or ounces)"
+                  onChange={(e) => setWeight(e.target.value.replace(/[^\d.]/g, ""))}
                 />
               </div>
               <Button onClick={handleAddItem} disabled={isAdding || !selectedItemId}>
@@ -134,7 +148,7 @@ export function FulfillmentView({
                   <TableHead>Category</TableHead>
                   <TableHead>Qty</TableHead>
                   <TableHead>Unit</TableHead>
-                  <TableHead>Weight</TableHead>
+                  <TableHead>Weight (lbs)</TableHead>
                   {record.status !== "Fulfilled" && <TableHead className="w-[50px]"></TableHead>}
                 </TableRow>
               </TableHeader>

@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LoadingSkeleton } from "@/components/shared/LoadingSkeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Users, Weight, UtensilsCrossed, Calendar } from "lucide-react";
+import { Users, Weight, UtensilsCrossed, Calendar, ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
 
 type DateRange = "week" | "month" | "quarter" | "year";
 
@@ -29,6 +29,9 @@ export function ImpactDashboard() {
 
   const stats = useAuthedQuery(api.dashboard.getImpactStats, { startDate, endDate });
   const topDonors = useAuthedQuery(api.donors.listTopDonors, { limit: 10 });
+  const me = useAuthedQuery(api.users.getCurrentUser);
+  const canSeePounds = !!me && ["Admin", "PantryManager", "VolunteerLead"].includes(me.role);
+  const pounds = useAuthedQuery(api.reports.pounds, canSeePounds ? { startDate, endDate } : "skip");
 
   if (!stats) return <LoadingSkeleton variant="dashboard" />;
 
@@ -110,6 +113,52 @@ export function ImpactDashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Pounds in and out */}
+      {pounds && (
+        <Card className="shadow-warm">
+          <CardHeader>
+            <CardTitle className="text-lg">Pounds in and out</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-primary/10 p-2">
+                  <ArrowDownToLine className="h-5 w-5 text-primary" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Pounds received (donations)</p>
+                  <p className="text-2xl font-bold">{pounds.poundsIn.toLocaleString()}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-primary/10 p-2">
+                  <ArrowUpFromLine className="h-5 w-5 text-primary" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Pounds given to households</p>
+                  <p className="text-2xl font-bold">{pounds.poundsOut.toLocaleString()}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="rounded-lg bg-primary/10 p-2">
+                  <Users className="h-5 w-5 text-primary" />
+                </div>
+                <div>
+                  <p className="text-sm text-muted-foreground">Visits · people served</p>
+                  <p className="text-2xl font-bold">
+                    {pounds.visits.toLocaleString()} · {pounds.individuals.toLocaleString()}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Pounds given come from check-in and fulfillment weights. Visits without a weight count as zero.
+              {pounds.truncated ? " This range is very large; totals may be incomplete." : ""}
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Top Donors */}
       <Card className="shadow-warm">
