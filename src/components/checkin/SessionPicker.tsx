@@ -20,6 +20,8 @@ export function SessionPicker() {
   const { isAuthenticated, isLoading } = useConvexAuth();
   const { online } = useConnectivity();
   const [saved, setSaved] = useState<SavedSession | null>(null);
+  // Reads the device-saved session after mount (localStorage is not available during SSR).
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setSaved(loadSession()), []);
 
   if (!isAuthenticated && (!online || isLoading)) {

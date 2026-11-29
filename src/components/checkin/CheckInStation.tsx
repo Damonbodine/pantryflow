@@ -110,6 +110,8 @@ export function CheckInStation({ distributionId }: { distributionId: string }) {
   const [waitedForAuth, setWaitedForAuth] = useState(false);
 
   useEffect(() => {
+    // Reads the device-saved session after mount (localStorage is not available during SSR).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSaved(loadSession());
     const timer = window.setTimeout(() => setWaitedForAuth(true), 5000);
     return () => window.clearTimeout(timer);
@@ -142,6 +144,8 @@ export function CheckInStation({ distributionId }: { distributionId: string }) {
 function RoleCheck({ distributionId }: { distributionId: string }) {
   const me = useQuery(api.users.getCurrentUser, {});
   const [saved, setSaved] = useState<SavedSession | null>(null);
+  // Reads the device-saved session after mount (localStorage is not available during SSR).
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setSaved(loadSession()), []);
   if (!me) return <FullScreenMessage title="Opening check-in..." />;
   if (!CHECK_IN_ROLES.includes(me.role)) {
@@ -1018,6 +1022,8 @@ function DeviceSettings({
   live: boolean;
   onToggle: (on: boolean) => void;
 }) {
+  // Approximate age label for the cached lookup; re-evaluated on each render, which is fine here.
+  // eslint-disable-next-line react-hooks/purity
   const age = lookup ? Math.round((Date.now() - lookup.savedAt) / 60000) : null;
   return (
     <section className="rounded-2xl border border-border bg-card p-4 text-sm">
